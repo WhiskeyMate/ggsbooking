@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { getAllBookings, respondToBooking, type Booking } from "@/lib/store";
+import { notifyBookingStatus } from "@/lib/notifications";
 
 const SERVICE_LABELS: Record<string, string> = {
   "minor-service": "Minor Service",
@@ -50,7 +51,13 @@ export default function AdminPage() {
 
   const handleRespond = (id: string, status: "accepted" | "denied") => {
     setRespondingId(id);
-    respondToBooking(id, status, adminNotes);
+    const updated = respondToBooking(id, status, adminNotes);
+
+    // Send notifications to customer (non-blocking)
+    if (updated) {
+      notifyBookingStatus(updated).catch(() => {});
+    }
+
     setAdminNotes("");
     setExpandedId(null);
     refreshBookings();

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { getDateAvailability, createBooking } from "@/lib/store";
 import { getServiceTypes } from "@/lib/pricing";
+import { notifyNewBooking } from "@/lib/notifications";
 
 interface ServiceType {
   value: string;
@@ -102,6 +103,10 @@ export default function BookingPage() {
       estimated_price_min: result.booking.estimated_price_min ?? undefined,
       estimated_price_max: result.booking.estimated_price_max ?? undefined,
     });
+
+    // Send notifications (non-blocking)
+    notifyNewBooking(result.booking).catch(() => {});
+
     setStep("success");
     setSubmitting(false);
   };
