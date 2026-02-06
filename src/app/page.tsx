@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { getDateAvailability, createBooking } from "@/lib/store";
+import { getServiceTypes } from "@/lib/pricing";
 
 interface ServiceType {
   value: string;
@@ -47,50 +49,60 @@ export default function BookingPage() {
     faults: "",
   });
 
-  const fetchAvailability = useCallback(async (month: Date) => {
+  const refreshAvailability = useCallback((month: Date) => {
     const year = month.getFullYear();
     const m = month.getMonth();
     const start = new Date(year, m, 1).toISOString().split("T")[0];
     const end = new Date(year, m + 1, 0).toISOString().split("T")[0];
-    const res = await fetch(`/api/availability?start=${start}&end=${end}`);
-    const data = await res.json();
+    const data = getDateAvailability(start, end);
     setAvailability((prev) => ({ ...prev, ...data }));
   }, []);
 
   useEffect(() => {
-    fetchAvailability(currentMonth);
-  }, [currentMonth, fetchAvailability]);
+    refreshAvailability(currentMonth);
+  }, [currentMonth, refreshAvailability]);
 
   useEffect(() => {
-    fetch("/api/services")
-      .then((r) => r.json())
-      .then(setServiceTypes);
+    setServiceTypes(getServiceTypes());
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     setError("");
 
-    try {
-      const res = await fetch("/api/bookings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, booking_date: selectedDate }),
-      });
-      const data = await res.json();
+    const estimate = serviceTypes.find((s) => s.value === form.service_type);
+    const priceMatch = estimate?.estimate.match(/\$(\d+)\s*[–-]\s*\$(\d+)/);
 
-      if (!res.ok) {
-        setError(data.error || "Failed to submit booking");
-        setSubmitting(false);
-        return;
-      }
+    const result = createBooking({
+      booking_date: selectedDate,
+      customer_name: form.customer_name,
+      contact_number: form.contact_number,
+      email: form.email || undefined,
+      vehicle_rego: form.vehicle_rego,
+      vehicle_make: form.vehicle_make,
+      vehicle_model: form.vehicle_model,
+      vehicle_year: parseInt(form.vehicle_year),
+      kilometres: parseInt(form.kilometres),
+      service_type: form.service_type,
+      notes: form.notes || undefined,
+      faults: form.faults || undefined,
+      estimated_price_min: priceMatch ? parseInt(priceMatch[1]) : undefined,
+      estimated_price_max: priceMatch ? parseInt(priceMatch[2]) : undefined,
+    });
 
-      setBookingResult(data.booking);
-      setStep("success");
-    } catch {
-      setError("Network error. Please try again.");
+    if (!result.success) {
+      setError(result.error);
+      setSubmitting(false);
+      return;
     }
+
+    setBookingResult({
+      id: result.booking.id,
+      estimated_price_min: result.booking.estimated_price_min ?? undefined,
+      estimated_price_max: result.booking.estimated_price_max ?? undefined,
+    });
+    setStep("success");
     setSubmitting(false);
   };
 

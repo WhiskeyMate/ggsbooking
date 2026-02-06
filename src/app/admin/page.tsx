@@ -1,28 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-
-interface Booking {
-  id: string;
-  booking_date: string;
-  status: string;
-  customer_name: string;
-  contact_number: string;
-  email: string | null;
-  vehicle_rego: string;
-  vehicle_make: string;
-  vehicle_model: string;
-  vehicle_year: number;
-  kilometres: number;
-  service_type: string;
-  notes: string | null;
-  faults: string | null;
-  estimated_price_min: number | null;
-  estimated_price_max: number | null;
-  admin_notes: string | null;
-  created_at: string;
-  updated_at: string;
-}
+import { getAllBookings, respondToBooking, type Booking } from "@/lib/store";
 
 const SERVICE_LABELS: Record<string, string> = {
   "minor-service": "Minor Service",
@@ -46,52 +25,35 @@ export default function AdminPage() {
   const [adminNotes, setAdminNotes] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const fetchBookings = useCallback(async () => {
+  const ADMIN_PIN = "1234";
+
+  const refreshBookings = useCallback(() => {
     setLoading(true);
-    const params = filter ? `?status=${filter}` : "";
-    const res = await fetch(`/api/admin/bookings${params}`, {
-      headers: { "x-admin-pin": pin },
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setBookings(data);
-    }
+    const data = getAllBookings(filter ? { status: filter } : undefined);
+    setBookings(data);
     setLoading(false);
-  }, [pin, filter]);
+  }, [filter]);
 
   useEffect(() => {
-    if (authenticated) fetchBookings();
-  }, [authenticated, filter, fetchBookings]);
+    if (authenticated) refreshBookings();
+  }, [authenticated, filter, refreshBookings]);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
-    const res = await fetch("/api/admin/bookings?status=pending", {
-      headers: { "x-admin-pin": pin },
-    });
-    if (res.ok) {
+    if (pin === ADMIN_PIN) {
       setAuthenticated(true);
     } else {
       setAuthError("Invalid PIN");
     }
   };
 
-  const handleRespond = async (id: string, status: "accepted" | "denied") => {
+  const handleRespond = (id: string, status: "accepted" | "denied") => {
     setRespondingId(id);
-    const res = await fetch(`/api/admin/bookings/${id}/respond`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-admin-pin": pin,
-      },
-      body: JSON.stringify({ status, admin_notes: adminNotes }),
-    });
-
-    if (res.ok) {
-      setAdminNotes("");
-      setExpandedId(null);
-      fetchBookings();
-    }
+    respondToBooking(id, status, adminNotes);
+    setAdminNotes("");
+    setExpandedId(null);
+    refreshBookings();
     setRespondingId(null);
   };
 
